@@ -52,3 +52,63 @@ of the limit and again at 100%. An allocated budget with unmatched usage is
 marked incomplete when it falls below the limit. A month without usage is
 marked as having no data. Budget alerts are informational and apply only
 to the imported snapshot.
+
+## Fetch a provider billing snapshot
+
+Configure a cloud provider to publish a FOCUS CSV export and authenticate its
+CLI with read access to the object. The ingestion command downloads a specific
+object and atomically replaces the normalized billing snapshot. Run it again
+when the export is refreshed.
+
+```bash
+python3 src/ai-finops/ingest.py --source s3://billing-bucket/daily-focus.csv.gz \
+  --provider aws --output billing.csv
+```
+
+For Azure Storage, use `az://account/container/object.csv` with Azure CLI
+storage data access. For Google Cloud Storage, use `gs://bucket/object.csv`
+with an authenticated gcloud CLI. Use `azure`, `aws`, or `gcp` consistently in
+the corresponding telemetry. This adapter accepts a single CSV or gzip CSV
+with one UTC day per charge period. It requires an existing export and does
+not discover partitions or resample longer charge periods.
+
+## Require enterprise sign-in
+
+Deploy [OAuth2 Proxy](https://oauth2-proxy.github.io/oauth2-proxy/) with the
+enterprise OIDC issuer, client ID and secret, an explicit allowed email domain
+or group policy, and a secure session cookie. Set its upstream to
+`http://127.0.0.1:3000/`, listen on loopback port 4180, and enable
+`--set-xauthrequest=true`. Put only the OAuth2 Proxy behind your HTTPS ingress.
+Register the external `/oauth2/callback` URL with the identity provider.
+Keep both local service ports inaccessible from untrusted networks.
+
+```bash
+python3 src/ai-finops/serve.py --oidc-proxy-port 4180
+```
+
+The console verifies the proxy session before serving pages or data.
+The proxy policy defines who can use this single workspace. Per-team roles
+and tenant isolation are outside this preview.
+
+## Enforce a gateway allowance
+
+Set `AIFINOPS_AZURE_OPENAI_KEY` through your deployment secret store. Start
+the OIDC-protected server with a fixed Azure OpenAI chat completions deployment
+URL. Use a persistent local SQLite file with restricted filesystem access.
+
+```bash
+python3 src/ai-finops/serve.py --oidc-proxy-port 4180 \
+  --gateway-endpoint "$AZURE_CHAT_COMPLETIONS_URL" \
+  --gateway-db gateway.sqlite --gateway-monthly-micros 1000000 \
+  --gateway-call-micros 10000 --gateway-output-tokens 256
+```
+
+An authenticated session can send JSON with a single `prompt` string to
+`POST /api/gateway/chat`. The gateway reserves the configured per-call
+allowance before dispatch and returns HTTP 402 when the shared UTC monthly
+limit is exhausted. It keeps reservations for failed or timed-out provider
+requests because those requests can still incur charges. Set the per-call
+allowance to a conservative upper bound for the configured deployment and
+request limits. This controls reserved spend, while realized provider cost
+is still reconciled from billing data. Calls made directly to the provider
+are outside the gateway's control.

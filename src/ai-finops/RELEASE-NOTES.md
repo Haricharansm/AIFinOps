@@ -51,7 +51,14 @@ Review unallocated charges and unmatched usage before using the report for
 showback or chargeback. To use your CSVs in the console and configure monthly
 team limits, follow the [setup guide](README.md#load-your-own-data-and-team-budgets).
 
-This preview uses local batch files. Live provider connectors, enterprise
-authentication, and budget enforcement are planned.
+## Integration preview
+
+- Fetch an existing daily FOCUS CSV export from Azure Blob Storage, Amazon S3,
+  or Google Cloud Storage using a cloud CLI identity.
+- Protect the console and API with an enterprise OIDC session through OAuth2 Proxy.
+- Route Azure OpenAI chat through a persistent, shared monthly allowance.
+
+See the [setup guide](README.md) for credentials, commands, and coverage.
+Cloud and identity deployment require environment-specific configuration.
 
 See the [licensing notice](NOTICE.md) for proprietary and upstream terms.
