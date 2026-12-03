@@ -92,6 +92,27 @@ function render(report) {
     if (!rows.length) get("workload-list").append(element("p", "No workloads match your search."));
   }
 
+  const outcome = get("activity-outcome");
+  outcome.value = "";
+  function renderActivity() {
+    const events = report.usage.filter((event) => !outcome.value || event.outcome === outcome.value);
+    const visible = events.slice(0, 100).map((event) => details(
+      event.event_id,
+      event.workflow + " · " + event.outcome + " · " + (providerNames[event.provider] ?? event.provider),
+      [
+        "Run: " + event.run_id + " · " + event.date,
+        "Estimated: " + money(event.estimate, event.currency),
+        event.matched ? "Allocated: " + money(event.allocated, event.currency) : "No matching billing allocation",
+      ],
+    ));
+    const list = get("activity-list");
+    list.replaceChildren(...visible);
+    if (!events.length) list.append(element("p", "No events match this outcome."));
+    if (events.length > 100) list.prepend(element("p", "Showing the first 100 of " + events.length + " events."));
+  }
+  outcome.onchange = renderActivity;
+  renderActivity();
+
   const provider = get("provider");
   for (const name of new Set(report.charges.map((charge) => charge.provider))) {
     provider.add(new Option(providerNames[name] ?? name, name));
@@ -182,3 +203,179 @@ importForm.addEventListener("submit", async (event) => {
     button.disabled = false;
   }
 });
+
+const routingForm = get("routing-form");
+const routingAlias = get("routing-alias");
+const routingStatus = get("routing-status");
+const routingButton = routingForm.querySelector("button");
+
+async function loadRouters() {
+  const response = await fetch("/api/routing");
+  if (!response.ok) throw new Error("Could not load model routers.");
+  const entries = await response.json();
+  if (!entries.length) {
+    routingStatus.textContent = "No routers are available to your session.";
+    return;
+  }
+  const routers = new Map(entries.map((entry) => [entry.alias, entry]));
+  for (const alias of routers.keys()) routingAlias.add(new Option(alias, alias));
+  function showRule() {
+    const rule = routers.get(routingAlias.value);
+    get("routing-rule").textContent =
+      rule.standard + " up to " + rule.threshold + " UTF-8 bytes; " + rule.extended + " above that.";
+    routingStatus.textContent = "Previewing does not call a model or reserve budget.";
+  }
+  routingAlias.addEventListener("change", showRule);
+  routingButton.disabled = false;
+  showRule();
+}
+
+loadRouters().catch(() => { routingStatus.textContent = "Could not load model routers."; });
+
+routingForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  routingButton.disabled = true;
+  routingAlias.disabled = true;
+  routingStatus.textContent = "Checking routing decision…";
+  try {
+    const response = await fetch("/api/routing/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: routingAlias.value, prompt: get("routing-prompt").value }),
+    });
+    if (!response.ok) throw new Error("Preview failed (HTTP " + response.status + ").");
+    const result = await response.json();
+    routingStatus.textContent = result.model + " selected · " + result.tier +
+      " tier · " + result.prompt_bytes + " UTF-8 bytes · " +
+      result.allowance_micros.toLocaleString() + " billing-currency micros reserved for a live call.";
+  } catch (error) {
+    routingStatus.textContent = error.message;
+  } finally {
+    routingButton.disabled = false;
+    routingAlias.disabled = false;
+  }
+});
+
+
+const registryKey = "aifinops-registry-v1";
+let registry = { agents: [], tools: [] };
+try {
+  const stored = JSON.parse(localStorage.getItem(registryKey));
+  if (Array.isArray(stored?.agents) && Array.isArray(stored.tools)) registry = stored;
+} catch {
+  get("agent-status").textContent = "The saved registry could not be read.";
+}
+
+function saveRegistry(next, status, message) {
+  try {
+    localStorage.setItem(registryKey, JSON.stringify(next));
+  } catch {
+    status.textContent = "Changes could not be saved in this browser.";
+    return;
+  }
+  registry = next;
+  renderRegistry();
+  status.textContent = message;
+}
+
+function renderRegistry() {
+  const agents = get("agent-list");
+  const tools = get("tool-list");
+  const agentPicker = get("policy-agent");
+  const toolPicker = get("policy-tool");
+  get("policy-status").textContent = "";
+  agents.replaceChildren();
+  tools.replaceChildren();
+  agentPicker.replaceChildren(new Option("Choose an agent", ""));
+  toolPicker.replaceChildren(new Option("Choose a tool", ""));
+
+  for (const tool of registry.tools) {
+    tools.append(details(tool.name, tool.server, [
+      "Assigned agents: " + registry.agents.filter((agent) => agent.tools.includes(tool.id)).length,
+    ]));
+    toolPicker.add(new Option(tool.name + " · " + tool.server, tool.id));
+  }
+  for (const agent of registry.agents) {
+    agentPicker.add(new Option(agent.name, agent.id));
+    const entry = details(agent.name, agent.active ? "Active" : "Paused", [
+      "Owner: " + agent.owner,
+      "Version: " + agent.version,
+      "Allowed tools: " + agent.tools.length,
+    ]);
+    const bindings = element("fieldset", "", "binding-list");
+    bindings.append(element("legend", "Tool allowlist"));
+    if (!registry.tools.length) bindings.append(element("p", "Register a tool to configure access."));
+    for (const tool of registry.tools) {
+      const label = element("label", "");
+      const input = element("input", "");
+      input.type = "checkbox";
+      input.value = tool.id;
+      input.checked = agent.tools.includes(tool.id);
+      label.append(input, document.createTextNode(tool.name + " · " + tool.server));
+      bindings.append(label);
+    }
+    function updateAgent(change, message) {
+      saveRegistry({
+        ...registry, agents: registry.agents.map((row) => row.id === agent.id ? { ...row, ...change } : row),
+      }, get("agent-status"), message);
+      const index = registry.agents.findIndex((row) => row.id === agent.id);
+      const updated = agents.children[index];
+      if (updated) {
+        updated.open = true;
+        updated.querySelector("summary").focus();
+      }
+    }
+    const save = element("button", "Save allowlist");
+    save.disabled = !registry.tools.length;
+    save.onclick = () => updateAgent({
+      tools: [...bindings.querySelectorAll("input:checked")].map((input) => input.value),
+    }, "Allowlist saved.");
+    const toggle = element("button", agent.active ? "Pause agent" : "Activate agent");
+    toggle.onclick = () => updateAgent({ active: !agent.active }, agent.active ? "Agent paused." : "Agent activated.");
+    entry.append(bindings, save, document.createTextNode(" "), toggle);
+    agents.append(entry);
+  }
+  if (!registry.agents.length) agents.append(element("p", "No agents registered."));
+  if (!registry.tools.length) tools.append(element("p", "No tools registered."));
+  get("policy-form").querySelector("button").disabled = !registry.agents.length || !registry.tools.length;
+}
+
+function register(kind, form, status) {
+  const fields = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+  if (Object.values(fields).some((value) => !value)) {
+    status.textContent = "Complete all fields.";
+    return;
+  }
+  const nameUsed = registry[kind].some((record) =>
+    record.name.toLowerCase() === fields.name.toLowerCase() && record.server === fields.server
+  );
+  if (nameUsed) {
+    status.textContent = "That name is already registered.";
+    return;
+  }
+  const record = { ...fields, id: crypto.randomUUID() };
+  if (kind === "agents") Object.assign(record, { active: true, tools: [] });
+  const next = { ...registry, [kind]: [...registry[kind], record] };
+  saveRegistry(next, status, fields.name + " registered.");
+  if (registry === next) form.reset();
+}
+
+for (const [formName, kind] of [["agent", "agents"], ["tool", "tools"]]) {
+  const form = get(formName + "-form");
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    register(kind, form, get(formName + "-status"));
+  });
+}
+
+get("policy-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const agent = registry.agents.find((row) => row.id === get("policy-agent").value);
+  const tool = get("policy-tool").value;
+  if (!agent || !tool) return;
+  get("policy-status").textContent = !agent.active
+    ? "Denied. The agent is paused."
+    : agent.tools.includes(tool) ? "Allowed by this agent’s tool policy." : "Denied. The tool is absent from the allowlist.";
+});
+
+renderRegistry();

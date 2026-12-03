@@ -3,19 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AIFinOps · Spend console</title>
+  <title>AIFinOps · Saxon workspace</title>
   <link rel="stylesheet" href="/console.css">
   <script src="/console.js" defer></script>
 </head>
 <body>
   <aside class="rail">
-    <div class="brand"><span aria-hidden="true">A</span> AIFinOps</div>
+    <div class="brand"><span aria-hidden="true">S</span><div>AIFinOps<small>Saxon workspace</small></div></div>
     <nav aria-label="Workspace">
-      <a href="#import">Import data</a>
       <a href="#overview">Overview</a>
-      <a href="#workloads">Workloads</a>
-      <a href="#budgets">Budgets</a>
-      <a href="#billing">Billing audit</a>
+      <div class="nav-group"><p>Build</p>
+        <a href="#agents">Agents</a><a href="#tools">Tool catalog</a>
+      </div>
+      <div class="nav-group"><p>Run</p>
+        <a href="#routing">Model routing</a><a href="#policies">Policy check</a>
+      </div>
+      <div class="nav-group"><p>Observe</p>
+        <a href="#workloads">Workloads</a><a href="#activity">Usage activity</a>
+      </div>
+      <div class="nav-group"><p>Admin</p>
+        <a href="#budgets">Budgets &amp; alerts</a><a href="#billing">Billing audit</a><a href="#import">Import data</a>
+      </div>
     </nav>
     <p class="workspace" id="workspace">Finance workspace</p>
   </aside>
@@ -35,6 +43,52 @@
         </div>
         <button type="submit">Reconcile files</button>
         <p id="import-status" role="status">The dashboard starts with the server’s default report. Refreshing restores that report.</p>
+      </form>
+    </section>
+    <section id="agents" class="panel" aria-labelledby="agents-title">
+      <h2 id="agents-title">Agent registry</h2>
+      <p>Track ownership and tool access. Registry entries are saved in this browser.</p>
+      <form id="agent-form" class="field-grid">
+        <label>Agent name <input name="name" maxlength="80" required></label>
+        <label>Owner or team <input name="owner" maxlength="80" required></label>
+        <label>Version <input name="version" maxlength="30" required></label>
+        <button type="submit">Register agent</button>
+      </form>
+      <p id="agent-status" role="status"></p>
+      <div id="agent-list"></div>
+    </section>
+    <section id="tools" class="panel" aria-labelledby="tools-title">
+      <h2 id="tools-title">Tool catalog</h2>
+      <p>Register tool metadata, then grant access from an agent record.</p>
+      <form id="tool-form" class="field-grid">
+        <label>Tool name <input name="name" maxlength="80" required></label>
+        <label>MCP server or integration name <input name="server" maxlength="80" required></label>
+        <button type="submit">Register tool</button>
+      </form>
+      <p id="tool-status" role="status"></p>
+      <div id="tool-list"></div>
+    </section>
+    <section id="policies" class="panel" aria-labelledby="policies-title">
+      <h2 id="policies-title">Tool policy check</h2>
+      <p>Simulate a tool request against the selected agent’s allowlist.</p>
+      <form id="policy-form" class="field-grid">
+        <label>Agent <select id="policy-agent" required></select></label>
+        <label>Tool <select id="policy-tool" required></select></label>
+        <button type="submit">Check access</button>
+      </form>
+      <p id="policy-status" role="status"></p>
+    </section>
+    <section id="routing" class="panel" aria-labelledby="routing-title">
+      <div class="heading">
+        <div><h2 id="routing-title">Model routing</h2><p>See which deployment a router would select and how much allowance it would reserve.</p></div>
+        <a href="/sample-routes.json" download>Download routing template</a>
+      </div>
+      <form id="routing-form">
+        <label>Router alias <select id="routing-alias" required></select></label>
+        <p id="routing-rule"></p>
+        <label>Test prompt <textarea id="routing-prompt" rows="3" maxlength="2000" required></textarea></label>
+        <button type="submit" disabled>Preview decision</button>
+        <p id="routing-status" role="status">Loading routers…</p>
       </form>
     </section>
     <p id="status" role="status">Loading reconciliation…</p>
@@ -57,6 +111,12 @@
           <label>Search workloads <input id="workload-search" type="search" placeholder="Workflow or team"></label>
         </div>
         <div id="workload-list"></div>
+      </section>
+      <section id="activity" aria-labelledby="activity-title" tabindex="-1">
+        <div class="heading"><div><h2 id="activity-title">Usage activity</h2><p>Inspect recorded events, run outcomes, and allocation status in this report.</p></div>
+          <label>Outcome <select id="activity-outcome"><option value="">All outcomes</option><option value="success">Success</option><option value="failure">Failure</option></select></label>
+        </div>
+        <div id="activity-list"></div>
       </section>
       <section id="budgets" aria-labelledby="budget-title" tabindex="-1">
         <div class="heading"><div><h2 id="budget-title">Team budgets</h2><p>Review monthly spend against your configured limits.</p></div></div>

@@ -1,0 +1,24 @@
+{
+  "models": {
+    "chat-economy": {
+      "endpoint": "https://example.openai.azure.com/openai/deployments/chat-economy/chat/completions?api-version=2024-10-21",
+      "key_env": "AIFINOPS_ECONOMY_KEY",
+      "allowance_micros": 10000,
+      "output_tokens": 256
+    },
+    "chat-advanced": {
+      "endpoint": "https://example.openai.azure.com/openai/deployments/chat-advanced/chat/completions?api-version=2024-10-21",
+      "key_env": "AIFINOPS_ADVANCED_KEY",
+      "allowance_micros": 50000,
+      "output_tokens": 512
+    }
+  },
+  "routers": {
+    "support-auto": {
+      "standard": "chat-economy",
+      "extended": "chat-advanced",
+      "threshold_bytes": 1000,
+      "groups": []
+    }
+  }
+}

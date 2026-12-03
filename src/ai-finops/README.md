@@ -128,3 +128,44 @@ the reconciled report on success or a validation error on HTTP 400.
 
 Imports produce reports on demand. The server deletes its temporary CSVs after
 processing, and refreshing the console restores the original server report.
+
+## Configure an Auto Router
+
+Open **Model routing** in the console and try the bundled `support-auto` alias.
+The preview returns a deployment and its proposed budget reservation without
+sending the prompt to a provider. The current rule uses UTF-8 prompt length
+as a deterministic admission criterion. It does not infer semantic complexity.
+
+Download the routing template and edit a copy. The `models` map contains
+operator-managed Azure chat endpoints, environment variable names for provider
+keys, per-call allowance in billing-currency micros, and output token limits.
+The `routers` map gives each alias a standard and extended deployment, the
+byte threshold, and optional exact OIDC group names. A nonempty group list
+requires a group returned by OAuth2 Proxy in `X-Auth-Request-Groups`. An empty
+group list permits all sessions allowed by the application. The gateway shares
+one monthly ledger across its configured deployments.
+
+```bash
+python3 src/ai-finops/serve.py --router-config routes.json
+```
+
+To dispatch through configured routes, add `--router-live --oidc-proxy-port 4180
+--gateway-db gateway.sqlite --gateway-monthly-micros 1000000` and configure the
+provider key environment variables. Send an authenticated request to
+`POST /api/gateway/chat` with JSON such as
+`{"model":"support-auto","prompt":"Summarize this ticket."}`. The alias
+selects the deployment before reserving its allowance. Existing clients can
+continue omitting `model` when a fixed gateway endpoint is configured.
+
+## Organize agents and tool access
+
+Under **Build**, register an agent with its owner and version, and add tools
+to the catalog with their server or integration name. Open the agent record
+to grant or revoke tool access or pause the agent. Under **Run**, select
+**Policy check** to simulate a request. Active agents are denied access to
+tools until they are explicitly allowed. Paused agents are denied all tools.
+
+The registry and its allowlists are saved in the current browser. The policy
+check does not execute MCP calls or enforce its decision in a live gateway.
+Under **Observe**, **Usage activity** shows recorded events from the current
+reconciliation report, with an outcome filter.

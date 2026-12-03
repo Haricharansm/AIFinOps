@@ -15,12 +15,14 @@ from urllib.request import ProxyHandler, Request, build_opener
 from budgets import evaluate_budgets
 from gateway import Gateway, NoRedirect
 from reconcile import reconcile
+from routing import load_routers, positive_integer
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
     "/": ("index.html", "text/html"),
     "/console.css": ("console.css", "text/css"),
     "/console.js": ("console.js", "text/javascript"),
+    "/sample-routes.json": ("sample-routes.json", "application/json"),
     "/sample-usage.csv": ("sample-usage.csv", "text/csv"),
     "/sample-billing.csv": ("sample-billing.csv", "text/csv"),
     "/sample-budgets.csv": ("sample-budgets.csv", "text/csv"),
@@ -38,6 +40,7 @@ def build_report(usage, billing, budgets=None, sample=False):
 
 class ConsoleHandler(BaseHTTPRequestHandler):
     def authorized(self):
+        self.groups = frozenset()
         auth_url = getattr(self.server, "auth_url", None)
         if auth_url is None:
             return True
@@ -49,6 +52,11 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         try:
             with build_opener(ProxyHandler({}), NoRedirect()).open(request, timeout=5) as response:
                 permitted = response.status == 202 and bool(response.headers.get("X-Auth-Request-User"))
+                if permitted:
+                    self.groups = frozenset(
+                        group.strip() for group in response.headers.get("X-Auth-Request-Groups", "").split(",")
+                        if group.strip()
+                    )
         except URLError as error:
             self.send_error(401 if getattr(error, "code", None) in {401, 403} else 503)
             return False
@@ -61,8 +69,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             if self.authorized():
                 self.import_report()
             return
-        gateway = getattr(self.server, "gateway", None)
-        if self.path != "/api/gateway/chat" or gateway is None:
+        if self.path not in {"/api/gateway/chat", "/api/routing/preview"}:
             self.send_error(404)
             return
         if not self.authorized():
@@ -75,13 +82,41 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             if not 0 < length <= 8192:
                 raise ValueError
             body = json.loads(self.rfile.read(length))
-            if not isinstance(body, dict) or set(body) != {"prompt"}:
+            if not isinstance(body, dict) or set(body) not in ({"prompt"}, {"prompt", "model"}):
                 raise ValueError
             prompt = body["prompt"]
+            alias = body.get("model")
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError
-        except (ValueError, UnicodeError):
+            if "model" in body and (not isinstance(alias, str) or not alias):
+                raise ValueError
+            prompt.encode("utf-8")
+        except ValueError:
             self.send_error(400)
+            return
+
+        gateway = getattr(self.server, "gateway", None)
+        preview = self.path == "/api/routing/preview"
+        if alias:
+            router = self.server.routers.get(alias)
+            if router is None:
+                self.send_error(404, "Unknown router")
+                return
+            try:
+                model, decision = router.select(prompt, self.groups)
+            except PermissionError:
+                self.send_error(403)
+                return
+            if preview:
+                self.send_body(json.dumps(decision).encode(), "application/json")
+                return
+            gateway = model.gateway
+        elif preview:
+            self.send_error(400, "A router alias is required")
+            return
+
+        if gateway is None:
+            self.send_error(503, "Live gateway is not configured")
             return
         try:
             result = gateway.chat(prompt)
@@ -136,7 +171,14 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         if not self.authorized():
             return
         path = urlsplit(self.path).path
-        if path == "/api/report":
+        if path == "/api/routing":
+            entries = [
+                router.describe() for router in self.server.routers.values()
+                if not router.groups or router.groups.intersection(self.groups)
+            ]
+            body = json.dumps(entries).encode()
+            media_type = "application/json"
+        elif path == "/api/report":
             body = self.server.report_body
             media_type = "application/json"
         elif path in ASSETS:
@@ -166,6 +208,8 @@ if __name__ == "__main__":
     parser.add_argument("--budgets", type=Path, help="Optional monthly budget CSV")
     parser.add_argument("--oidc-proxy-port", type=int, help="Loopback OAuth2 Proxy port")
     parser.add_argument("--gateway-endpoint", help="Fixed HTTPS Azure OpenAI chat completions URL")
+    parser.add_argument("--router-config", type=Path, help="Operator-managed model and router JSON")
+    parser.add_argument("--router-live", action="store_true", help="Enable live calls through configured routes")
     parser.add_argument("--gateway-db", type=Path)
     parser.add_argument("--gateway-monthly-micros", type=int)
     parser.add_argument("--gateway-call-micros", type=int)
@@ -189,6 +233,16 @@ if __name__ == "__main__":
         gateway = Gateway(
             args.gateway_endpoint, key, args.gateway_db, *limits
         )
+    if args.router_live and not all((args.router_config, args.oidc_proxy_port, args.gateway_db)):
+        parser.error("--router-live requires --router-config, --oidc-proxy-port, and --gateway-db")
+    try:
+        config = json.loads((args.router_config or ROOT / "sample-routes.json").read_text(encoding="utf-8"))
+        routers = load_routers(
+            config, args.gateway_db if args.router_live else None,
+            positive_integer(args.gateway_monthly_micros) if args.router_live else None,
+        )
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        parser.error(f"invalid router configuration: {error}")
     if (args.usage is None) != (args.billing is None):
         parser.error("--usage and --billing must be provided together")
     sample = args.usage is None
@@ -206,6 +260,7 @@ if __name__ == "__main__":
             f"http://127.0.0.1:{args.oidc_proxy_port}/oauth2/auth" if args.oidc_proxy_port else None
         )
         server.gateway = gateway
+        server.routers = routers
         server.report_body = json.dumps(report).encode()
         print(f"AI FinOps console at http://{args.host}:{server.server_port}", flush=True)
         server.serve_forever()

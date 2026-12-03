@@ -68,3 +68,17 @@ See the [licensing notice](NOTICE.md) for proprietary and upstream terms.
 Import normalized billing, usage, and optional budget CSVs from the console.
 Download templates, view validation errors, and export the resulting report.
 Scripts can use the same reconciliation flow through `POST /api/import`.
+
+### Model routing
+
+Configure named routing aliases and Azure deployments with a JSON catalog.
+The console can preview deployment selection and its proposed reservation.
+When live routing is enabled, the authenticated gateway applies the router's
+group policy and reserves the selected deployment's allowance before dispatch.
+
+### Saxon workspace
+
+The console now uses Saxon navy and orange and groups its navigation into
+Build, Run, Observe, and Admin. Register agents and tool metadata, configure
+allowlists, simulate policy decisions, and inspect imported usage events.
+Registry changes are browser-local.
