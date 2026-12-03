@@ -1,4 +1,9 @@
-# AI FinOps reconciliation pilot
+# Saxon AI Compass
+
+<img src="./compass.png" width="96" height="96" alt="Saxon AI Compass logo">
+
+Saxon AI Compass brings AI spend visibility, model routing and optimization,
+and governance into one workspace.
 
 Run the pilot from the repository root with Python 3.10 or later. It uses the sample Azure OpenAI and Amazon Bedrock exports and requires no cloud credentials.
 

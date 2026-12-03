@@ -1,4 +1,4 @@
-# AIFinOps v0.1.0 preview
+# Saxon AI Compass v0.1.0 preview
 
 This first preview includes the finance console and batch reconciliation CLI.
 It uses sample Azure OpenAI and Amazon Bedrock billing and usage to demonstrate

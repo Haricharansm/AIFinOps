@@ -20,6 +20,7 @@ from routing import load_routers, positive_integer
 ROOT = Path(__file__).resolve().parent
 ASSETS = {
     "/": ("index.html", "text/html"),
+    "/compass.png": ("compass.png", "image/png"),
     "/console.css": ("console.css", "text/css"),
     "/console.js": ("console.js", "text/javascript"),
     "/sample-routes.json": ("sample-routes.json", "application/json"),
@@ -192,7 +193,7 @@ class ConsoleHandler(BaseHTTPRequestHandler):
 
     def send_body(self, body, media_type, status=200):
         self.send_response(status)
-        self.send_header("Content-Type", f"{media_type}; charset=utf-8")
+        self.send_header("Content-Type", media_type if media_type == "image/png" else f"{media_type}; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
