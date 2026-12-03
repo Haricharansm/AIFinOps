@@ -7,6 +7,7 @@ import os
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
@@ -20,7 +21,19 @@ ASSETS = {
     "/": ("index.html", "text/html"),
     "/console.css": ("console.css", "text/css"),
     "/console.js": ("console.js", "text/javascript"),
+    "/sample-usage.csv": ("sample-usage.csv", "text/csv"),
+    "/sample-billing.csv": ("sample-billing.csv", "text/csv"),
+    "/sample-budgets.csv": ("sample-budgets.csv", "text/csv"),
 }
+
+
+def build_report(usage, billing, budgets=None, sample=False):
+    report = reconcile(usage, billing)
+    report["budgets"] = evaluate_budgets(report, budgets) if budgets else []
+    report["sample"] = sample
+    for row in report["usage"] + report["charges"]:
+        row["source"]["file"] = Path(row["source"]["file"]).name
+    return report
 
 
 class ConsoleHandler(BaseHTTPRequestHandler):
@@ -44,6 +57,10 @@ class ConsoleHandler(BaseHTTPRequestHandler):
         return permitted
 
     def do_POST(self):
+        if self.path == "/api/import":
+            if self.authorized():
+                self.import_report()
+            return
         gateway = getattr(self.server, "gateway", None)
         if self.path != "/api/gateway/chat" or gateway is None:
             self.send_error(404)
@@ -79,6 +96,42 @@ class ConsoleHandler(BaseHTTPRequestHandler):
             return
         self.send_body(json.dumps(result).encode(), "application/json")
 
+    def import_report(self):
+        if self.headers.get("Transfer-Encoding") or self.headers.get_content_type() != "application/json":
+            self.send_error(415)
+            return
+        lengths = self.headers.get_all("Content-Length", [])
+        if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit() or len(lengths[0]) > 9:
+            self.send_error(400)
+            return
+        length = int(lengths[0])
+        if not 0 < length <= 12 * 1024 * 1024:
+            self.send_error(413)
+            return
+        try:
+            payload = json.loads(self.rfile.read(length))
+            required = {"usage", "billing"}
+            if not isinstance(payload, dict) or not required <= payload.keys() <= required | {"budgets"}:
+                raise ValueError("Provide usage and billing CSVs, with an optional budgets CSV.")
+            if any(not isinstance(content, str) or not content.strip() for content in payload.values()):
+                raise ValueError("Each CSV must contain text.")
+            with TemporaryDirectory() as directory:
+                paths = {kind: Path(directory) / f"{kind}.csv" for kind in payload}
+                for kind, path in paths.items():
+                    with path.open("w", encoding="utf-8", newline="") as stream:
+                        stream.write(payload[kind])
+                try:
+                    report = build_report(paths["usage"], paths["billing"], paths.get("budgets"))
+                except (ValueError, csv.Error) as error:
+                    raise ValueError(str(error).replace(directory + os.sep, "")) from error
+        except (ValueError, UnicodeError) as error:
+            self.send_body(json.dumps({"error": str(error)}).encode(), "application/json", status=400)
+            return
+        except OSError:
+            self.send_error(500, "CSV import unavailable")
+            return
+        self.send_body(json.dumps(report).encode(), "application/json")
+
     def do_GET(self):
         if not self.authorized():
             return
@@ -95,8 +148,8 @@ class ConsoleHandler(BaseHTTPRequestHandler):
 
         self.send_body(body, media_type)
 
-    def send_body(self, body, media_type):
-        self.send_response(200)
+    def send_body(self, body, media_type, status=200):
+        self.send_response(status)
         self.send_header("Content-Type", f"{media_type}; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -140,18 +193,14 @@ if __name__ == "__main__":
         parser.error("--usage and --billing must be provided together")
     sample = args.usage is None
     try:
-        report = reconcile(
+        report = build_report(
             args.usage or ROOT / "sample-usage.csv",
             args.billing or ROOT / "sample-billing.csv",
+            args.budgets or (ROOT / "sample-budgets.csv" if sample else None),
+            sample=sample,
         )
-        budgets_path = args.budgets or (ROOT / "sample-budgets.csv" if sample else None)
-        report["budgets"] = evaluate_budgets(report, budgets_path) if budgets_path else []
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f"Unable to load the report: {error}\n")
-    report["sample"] = sample
-    # Keep server filesystem paths out of browser reports while retaining evidence references.
-    for row in report["usage"] + report["charges"]:
-        row["source"]["file"] = Path(row["source"]["file"]).name
     with ThreadingHTTPServer((args.host, args.port), ConsoleHandler) as server:
         server.auth_url = (
             f"http://127.0.0.1:{args.oidc_proxy_port}/oauth2/auth" if args.oidc_proxy_port else None

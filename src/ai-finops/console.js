@@ -28,6 +28,12 @@ function details(title, value, lines) {
 function render(report) {
   get("workspace").textContent = report.sample ? "Sample workspace" : "Imported workspace";
   const budgetList = get("budget-list");
+  budgetList.replaceChildren();
+  get("metrics").replaceChildren();
+  get("workload-search").value = "";
+  get("provider").replaceChildren(new Option("All providers", ""));
+  document.querySelector(".bar").hidden = false;
+  document.querySelector(".legend").hidden = false;
   const budgetLabels = {
     no_data: "No usage data", limit_reached: "Limit reached",
     incomplete: "Incomplete allocation", near_limit: "Near limit", within_limit: "Within limit",
@@ -106,8 +112,8 @@ function render(report) {
     if (!charges.length) get("charge-list").append(element("p", "No billing charges found."));
   }
 
-  get("workload-search").addEventListener("input", renderWorkloads);
-  provider.addEventListener("change", renderCharges);
+  get("workload-search").oninput = renderWorkloads;
+  provider.onchange = renderCharges;
   renderWorkloads();
   renderCharges();
 }
@@ -123,15 +129,56 @@ function markCurrentSection() {
 window.addEventListener("hashchange", markCurrentSection);
 markCurrentSection();
 
+let reportDownload;
 fetch("/api/report")
   .then((response) => {
     if (!response.ok) throw new Error("Report unavailable");
     return response.json();
   })
   .then((report) => {
+    if (reportDownload) return;
     render(report);
     get("report").hidden = false;
     get("status").hidden = true;
     if (location.hash) get(location.hash.slice(1))?.scrollIntoView();
   })
-  .catch(() => { get("status").textContent = "The reconciliation report could not load. Refresh to try again."; });
+  .catch(() => { if (!reportDownload) get("status").textContent = "The reconciliation report could not load. Refresh to try again."; });
+
+
+const importForm = get("import-form");
+importForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = importForm.querySelector("button");
+  const status = get("import-status");
+  button.disabled = true;
+  status.textContent = "Reconciling files…";
+  try {
+    const files = [...new FormData(importForm)].filter(([, file]) => file.name);
+    const maxBytes = 12 * 1024 * 1024;
+    if (files.reduce((bytes, [, file]) => bytes + file.size, 0) > maxBytes) {
+      throw new Error("Choose CSVs totaling less than 12 MiB.");
+    }
+    const payload = Object.fromEntries(await Promise.all(files.map(async ([key, file]) => [key, await file.text()])));
+    const body = JSON.stringify(payload);
+    if (new Blob([body]).size > maxBytes) throw new Error("The encoded CSVs exceed the 12 MiB import limit.");
+    const response = await fetch("/api/import", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body,
+    });
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({}));
+      throw new Error(problem.error || "Import failed (HTTP " + response.status + ").");
+    }
+    const report = await response.json();
+    render(report);
+    if (reportDownload) URL.revokeObjectURL(reportDownload);
+    reportDownload = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
+    get("export").href = reportDownload;
+    get("report").hidden = false;
+    get("status").hidden = true;
+    status.textContent = "Imported " + report.charges.length + " billing records and " + report.usage.length + " usage events.";
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});

@@ -112,3 +112,19 @@ allowance to a conservative upper bound for the configured deployment and
 request limits. This controls reserved spend, while realized provider cost
 is still reconciled from billing data. Calls made directly to the provider
 are outside the gateway's control.
+
+### Import from the console or API
+
+Open **Import data** in the console. Download the CSV templates, replace their
+example rows with your normalized data, and choose your billing and usage
+files. You can also provide a budget CSV. Select **Reconcile files** and use
+**Export report** to keep the result.
+
+For automation, send `POST /api/import` with `Content-Type: application/json`
+and the keys `billing`, `usage`, and optionally `budgets`. Each value is the
+UTF-8 CSV content as a JSON string. The request limit is 12 MiB including JSON
+encoding. In OIDC mode, the endpoint requires a valid proxy session. It returns
+the reconciled report on success or a validation error on HTTP 400.
+
+Imports produce reports on demand. The server deletes its temporary CSVs after
+processing, and refreshing the console restores the original server report.

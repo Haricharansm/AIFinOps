@@ -62,3 +62,9 @@ See the [setup guide](README.md) for credentials, commands, and coverage.
 Cloud and identity deployment require environment-specific configuration.
 
 See the [licensing notice](NOTICE.md) for proprietary and upstream terms.
+
+### Browser data import
+
+Import normalized billing, usage, and optional budget CSVs from the console.
+Download templates, view validation errors, and export the resulting report.
+Scripts can use the same reconciliation flow through `POST /api/import`.

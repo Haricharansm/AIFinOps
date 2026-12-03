@@ -51,3 +51,23 @@ summary strong { margin-right: .6rem; }
   nav { display: flex; flex-wrap: wrap; margin-top: .65rem; }
   .workspace { display: none; }
 }
+
+.import-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.import-files input { width: 100%; }
+.import-files a { color: #0b534e; font-size: .875rem; }
+#import button {
+  background: #175b57;
+  color: white;
+  border: 0;
+  border-radius: .4rem;
+  padding: .55rem .85rem;
+  font: inherit;
+  cursor: pointer;
+}
+#import button:disabled { opacity: .65; cursor: wait; }
+#import-status { margin-bottom: 0; color: var(--muted); }
