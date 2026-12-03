@@ -3,6 +3,7 @@
 **Welcome aboard!** 👋 If this is your first time to our repo, here are a few tips:
 
 - Every folder has a README that explains its purpose.
+- To reconcile AI workflow usage with cloud billing, try the [AI FinOps pilot](./ai-finops/README.md).
 - If you want to know how to deploy a FinOps toolkit solution, start with the [documentation](https://aka.ms/finops/toolkit).
 - If you want to know how you can contribute, check out the [contribution guide](../CONTRIBUTING.md).
 - If you want to contribute and need to get started with the code, start in the [wiki](https://github.com/microsoft/finops-toolkit/wiki).

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AIFinOps · Spend console</title>
+  <link rel="stylesheet" href="/console.css">
+  <script src="/console.js" defer></script>
+</head>
+<body>
+  <aside class="rail">
+    <div class="brand"><span aria-hidden="true">A</span> AIFinOps</div>
+    <nav aria-label="Workspace">
+      <a href="#overview">Overview</a>
+      <a href="#workloads">Workloads</a>
+      <a href="#budgets">Budgets</a>
+      <a href="#billing">Billing audit</a>
+    </nav>
+    <p class="workspace" id="workspace">Finance workspace</p>
+  </aside>
+  <main>
+    <header class="top"><span>Finance workspace</span><a href="/api/report" download="aifinops-report.json">Export report</a></header>
+    <p id="status" role="status">Loading reconciliation…</p>
+    <div id="report" hidden>
+      <section id="overview" aria-labelledby="overview-title" tabindex="-1">
+        <div class="intro">
+          <p class="context" id="period"></p>
+          <h1 id="overview-title">AI spend overview</h1>
+          <p>Trace cloud charges to the workflows that earned them.</p>
+        </div>
+        <div class="metrics" id="metrics"></div>
+        <div class="panel breakdown">
+          <div><h2>Spend allocation</h2><p id="allocation-summary"></p></div>
+          <div class="bar" aria-hidden="true"><div id="allocated-bar"></div></div>
+          <div class="legend"><span>Allocated</span><span>Unallocated</span></div>
+        </div>
+      </section>
+      <section id="workloads" aria-labelledby="workloads-title" tabindex="-1">
+        <div class="heading"><div><h2 id="workloads-title">Workload inventory</h2><p>Inspect ownership, outcomes, and cost across model providers.</p></div>
+          <label>Search workloads <input id="workload-search" type="search" placeholder="Workflow or team"></label>
+        </div>
+        <div id="workload-list"></div>
+      </section>
+      <section id="budgets" aria-labelledby="budget-title" tabindex="-1">
+        <div class="heading"><div><h2 id="budget-title">Team budgets</h2><p>Review monthly spend against your configured limits.</p></div></div>
+        <div id="budget-list"></div>
+      </section>
+      <section id="billing" aria-labelledby="billing-title" tabindex="-1">
+        <div class="heading"><div><h2 id="billing-title">Billing audit</h2><p>Expand a charge to see its source and allocations.</p></div>
+          <label>Provider <select id="provider"><option value="">All providers</option></select></label>
+        </div>
+        <div id="charge-list"></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

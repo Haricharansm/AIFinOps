@@ -1,0 +1,5 @@
+provider,account,resource,sku,date,currency,charge_id,billed_cost
+azure,azure-demo,support-openai,chat-output,2026-12-01,USD,az-1,0.052
+aws,aws-demo,support-bedrock,chat-output,2026-12-01,USD,aws-1,0.018
+aws,aws-demo,support-bedrock,chat-output,2026-12-01,USD,aws-credit,-0.005
+aws,aws-demo,shared-endpoint,chat-output,2026-12-01,USD,aws-2,0.400

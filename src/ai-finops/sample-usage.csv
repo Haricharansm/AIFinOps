@@ -1,0 +1,4 @@
+provider,account,resource,sku,date,currency,event_id,run_id,team,workflow,outcome,estimated_cost
+azure,azure-demo,support-openai,chat-output,2026-12-01,USD,evt-1,run-1,support,ticket-resolution,success,0.030
+azure,azure-demo,support-openai,chat-output,2026-12-01,USD,evt-2,run-2,support,ticket-resolution,failure,0.010
+aws,aws-demo,support-bedrock,chat-output,2026-12-01,USD,evt-3,run-1,support,ticket-resolution,success,0.020
