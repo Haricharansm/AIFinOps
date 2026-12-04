@@ -1,0 +1,15 @@
+{
+  "currency": "USD",
+  "runs": [
+    {"variant":"Current workflow","strategy":"baseline","case":"ticket-1","quality":98,"cost_micros":120000},
+    {"variant":"Current workflow","strategy":"baseline","case":"ticket-2","quality":96,"cost_micros":100000},
+    {"variant":"Smaller model","strategy":"model","case":"ticket-1","quality":94,"cost_micros":20000},
+    {"variant":"Smaller model","strategy":"model","case":"ticket-2","quality":92,"cost_micros":20000},
+    {"variant":"Shorter context","strategy":"prompt","case":"ticket-1","quality":98,"cost_micros":70000},
+    {"variant":"Shorter context","strategy":"prompt","case":"ticket-2","quality":96,"cost_micros":60000},
+    {"variant":"Two tools instead of four","strategy":"tools","case":"ticket-1","quality":97,"cost_micros":50000},
+    {"variant":"Two tools instead of four","strategy":"tools","case":"ticket-2","quality":96,"cost_micros":45000},
+    {"variant":"Rules plus model fallback","strategy":"hybrid","case":"ticket-1","quality":97,"cost_micros":29000},
+    {"variant":"Rules plus model fallback","strategy":"hybrid","case":"ticket-2","quality":95,"cost_micros":25000}
+  ]
+}

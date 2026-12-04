@@ -17,13 +17,13 @@
         <a href="#agents">Agents</a><a href="#tools">Tool catalog</a>
       </div>
       <div class="nav-group"><p>Run</p>
-        <a href="#routing">Model routing</a><a href="#policies">Policy check</a>
+        <a href="#routing">Model routing</a><a href="#optimizer">Optimizer</a><a href="#policies">Policy check</a>
       </div>
       <div class="nav-group"><p>Observe</p>
-        <a href="#workloads">Workloads</a><a href="#activity">Usage activity</a>
+        <a href="#spend">Spend explorer</a><a href="#workloads">Workloads</a><a href="#activity">Usage activity</a>
       </div>
       <div class="nav-group"><p>Admin</p>
-        <a href="#budgets">Budgets &amp; alerts</a><a href="#billing">Billing audit</a><a href="#import">Import data</a>
+        <a href="#budgets">Budgets &amp; alerts</a><a href="#billing">Billing audit</a><a href="#import">Import data</a><a href="#connections">Connections</a>
       </div>
     </nav>
     <p class="workspace" id="workspace">Finance workspace</p>
@@ -42,9 +42,42 @@
           <div><label>Budget CSV (optional) <input type="file" name="budgets" accept=".csv,text/csv"></label>
             <a href="/sample-budgets.csv" download>Download budget template</a></div>
         </div>
+        <div id="save-report-option" class="binding-list" hidden>
+          <label><input type="checkbox" id="save-report"> Save as the default report on this computer</label>
+        </div>
         <button type="submit">Reconcile files</button>
         <p id="import-status" role="status">The dashboard starts with the server’s default report. Refreshing restores that report.</p>
       </form>
+    </section>
+    <section id="connections" class="panel" aria-labelledby="connections-title">
+      <h2 id="connections-title">Billing connections</h2>
+      <p>Pull billing data into a new Spend Explorer report. Use a validated session key or configure credentials on the server.</p>
+      <details id="connection-setup" hidden>
+        <summary><strong>Set up a provider key</strong></summary>
+        <div class="field-grid">
+          <label>Provider <select id="setup-provider">
+            <option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="cursor">Cursor</option>
+          </select></label>
+        </div>
+        <ol id="setup-steps"></ol>
+        <a id="setup-console" target="_blank" rel="noopener noreferrer">Open provider console</a>
+        <form id="connection-key-form" class="field-grid">
+          <label>Provider key <input type="password" id="connection-key" required autocomplete="off"
+                                    spellcheck="false" maxlength="512"></label>
+          <button type="submit">Validate and connect</button>
+        </form>
+        <p>Compass checks billing access and keeps the key in server memory until you stop the app.</p>
+        <p id="setup-status" role="status"></p>
+      </details>
+      <form id="connections-form">
+        <fieldset id="connection-options" class="binding-list"><legend>Providers</legend></fieldset>
+        <div class="field-grid">
+          <label>From <input type="date" id="connection-from" required></label>
+          <label>Through <input type="date" id="connection-to" required></label>
+          <button type="submit" disabled>Sync billing</button>
+        </div>
+      </form>
+      <p id="connection-status" role="status">Checking server configuration…</p>
     </section>
     <section id="agents" class="panel" aria-labelledby="agents-title">
       <h2 id="agents-title">Agent registry</h2>
@@ -92,6 +125,19 @@
         <p id="routing-status" role="status">Loading routers…</p>
       </form>
     </section>
+    <section id="optimizer" class="panel" aria-labelledby="optimizer-title">
+      <div class="heading">
+        <div><h2 id="optimizer-title">Optimizer</h2><p>Find the lowest-cost variant that meets your quality floor on the same workload.</p></div>
+        <a href="/sample-evaluation.json" download>Download evaluation template</a>
+      </div>
+      <form id="optimizer-form" class="field-grid">
+        <label>Evaluation JSON <input id="optimizer-file" type="file" accept=".json,application/json"></label>
+        <label>Minimum average quality (%) <input id="optimizer-floor" type="number" min="0" max="100" value="95" required></label>
+        <button type="submit">Compare variants</button>
+      </form>
+      <p id="optimizer-status" role="status">With no file selected, the comparison uses sample evaluations.</p>
+      <div id="optimizer-results"></div>
+    </section>
     <p id="status" role="status">Loading reconciliation…</p>
     <div id="report" hidden>
       <section id="overview" aria-labelledby="overview-title" tabindex="-1">
@@ -105,6 +151,32 @@
           <div><h2>Spend allocation</h2><p id="allocation-summary"></p></div>
           <div class="bar" aria-hidden="true"><div id="allocated-bar"></div></div>
           <div class="legend"><span>Allocated</span><span>Unallocated</span></div>
+        </div>
+      </section>
+      <section id="spend" class="panel" aria-labelledby="spend-title" tabindex="-1">
+        <div class="heading"><div><h2 id="spend-title">Spend explorer</h2>
+          <p>Compare billed spend and allocation across the current report.</p></div>
+          <button id="spend-export" type="button">Export filtered CSV</button>
+        </div>
+        <div class="field-grid spend-filters">
+          <label>Currency <select id="spend-currency"></select></label>
+          <label>Provider <select id="spend-provider"></select></label>
+          <label>From <input id="spend-from" type="date"></label>
+          <label>Through <input id="spend-to" type="date"></label>
+          <label>Group by <select id="spend-group">
+            <option value="provider">Provider</option><option value="account">Billing account</option>
+            <option value="sku">SKU</option><option value="team">Owning team</option>
+          </select></label>
+        </div>
+        <p id="spend-summary" role="status"></p>
+        <div class="spend-grid">
+          <div><h3>Daily billed spend</h3><div id="spend-trend" class="spend-trend"></div></div>
+          <div class="table-scroll"><table id="spend-table">
+            <caption>Spend breakdown</caption>
+            <thead><tr><th scope="col" id="spend-dimension">Provider</th><th scope="col">Billed</th>
+              <th scope="col">Allocated</th><th scope="col">Unallocated</th></tr></thead>
+            <tbody id="spend-rows"></tbody>
+          </table></div>
         </div>
       </section>
       <section id="workloads" aria-labelledby="workloads-title" tabindex="-1">

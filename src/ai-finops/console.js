@@ -1,5 +1,9 @@
 const get = (id) => document.getElementById(id);
-const providerNames = { azure: "Azure OpenAI", aws: "Amazon Bedrock" };
+const providerNames = {
+  __proto__: null,
+  azure: "Azure OpenAI", aws: "Amazon Bedrock", gcp: "Google Cloud",
+  openai: "OpenAI", anthropic: "Anthropic", cursor: "Cursor",
+};
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -26,7 +30,8 @@ function details(title, value, lines) {
 }
 
 function render(report) {
-  get("workspace").textContent = report.sample ? "Sample workspace" : "Imported workspace";
+  renderSpendExplorer(report);
+  get("workspace").textContent = report.connection_sources ? "Connected billing" : report.sample ? "Sample workspace" : "Imported workspace";
   const budgetList = get("budget-list");
   budgetList.replaceChildren();
   get("metrics").replaceChildren();
@@ -154,6 +159,11 @@ let reportDownload;
 fetch("/api/report")
   .then((response) => {
     if (!response.ok) throw new Error("Report unavailable");
+    if (response.headers.get("X-AIFinOps-Save-Enabled") === "true") {
+      get("save-report-option").hidden = false;
+      if (!reportDownload) get("import-status").textContent =
+        "Saving replaces the default report. Leave the box unchecked for a temporary import.";
+    }
     return response.json();
   })
   .then((report) => {
@@ -180,6 +190,8 @@ importForm.addEventListener("submit", async (event) => {
       throw new Error("Choose CSVs totaling less than 12 MiB.");
     }
     const payload = Object.fromEntries(await Promise.all(files.map(async ([key, file]) => [key, await file.text()])));
+    const shouldSave = !get("save-report-option").hidden && get("save-report").checked;
+    if (shouldSave) payload.save = true;
     const body = JSON.stringify(payload);
     if (new Blob([body]).size > maxBytes) throw new Error("The encoded CSVs exceed the 12 MiB import limit.");
     const response = await fetch("/api/import", {
@@ -196,7 +208,9 @@ importForm.addEventListener("submit", async (event) => {
     get("export").href = reportDownload;
     get("report").hidden = false;
     get("status").hidden = true;
-    status.textContent = "Imported " + report.charges.length + " billing records and " + report.usage.length + " usage events.";
+    status.textContent = "Imported " + report.charges.length + " billing records and " + report.usage.length +
+      " usage events." + (shouldSave ? " Saved as the default report." : "");
+    get("save-report").checked = false;
   } catch (error) {
     status.textContent = error.message;
   } finally {
@@ -379,3 +393,303 @@ get("policy-form").addEventListener("submit", (event) => {
 });
 
 renderRegistry();
+
+function summarizeSpend(charges, usage, filters) {
+  const groups = new Map();
+  const daily = new Map();
+  const teams = new Map(usage.map((event) => [event.event_id, event.team]));
+  const total = { billed: 0, allocated: 0, unallocated: 0, count: 0 };
+  function add(key, label, billed, unallocated) {
+    if (!groups.has(key)) groups.set(key, { label, billed: 0, allocated: 0, unallocated: 0 });
+    const row = groups.get(key);
+    row.billed += billed;
+    row.allocated += billed - unallocated;
+    row.unallocated += unallocated;
+  }
+
+  for (const charge of charges) {
+    if (charge.currency !== filters.currency ||
+        (filters.provider && charge.provider !== filters.provider) ||
+        (filters.from && charge.date < filters.from) ||
+        (filters.to && charge.date > filters.to)) continue;
+    const billed = charge.billed_micros;
+    const residual = charge.unallocated_micros;
+    total.count++;
+    total.billed += billed;
+    total.allocated += billed - residual;
+    total.unallocated += residual;
+    daily.set(charge.date, (daily.get(charge.date) ?? 0) + billed);
+    if (filters.group === "team") {
+      for (const allocation of charge.allocations) {
+        const team = teams.get(allocation.event_id);
+        const label = team ?? "Unknown team";
+        add(JSON.stringify(["team", team]), label, allocation.allocated_micros, 0);
+      }
+      if (residual || !charge.allocations.length) add("unallocated", "Unassigned billing", residual, residual);
+    } else {
+      const group = charge[filters.group];
+      const name = providerNames[charge.provider] ?? charge.provider;
+      const label = filters.group === "provider" ? name : name + " · " + group;
+      add(JSON.stringify([charge.provider, group]), label, billed, residual);
+    }
+  }
+  return {
+    total, daily: [...daily].sort(([left], [right]) => left.localeCompare(right)),
+    rows: [...groups.values()].sort((left, right) => right.billed - left.billed || left.label.localeCompare(right.label)),
+  };
+}
+
+function renderSpendExplorer(report) {
+  const currency = get("spend-currency");
+  const provider = get("spend-provider");
+  const from = get("spend-from");
+  const to = get("spend-to");
+  const group = get("spend-group");
+  const summary = get("spend-summary");
+  const trend = get("spend-trend");
+  const table = get("spend-table");
+  const exportButton = get("spend-export");
+  const distinct = (key) => [...new Set(report.charges.map((charge) => charge[key]))].sort();
+  currency.replaceChildren(...distinct("currency").map((code) => new Option(code, code)));
+  provider.replaceChildren(new Option("All providers", ""), ...distinct("provider").map((name) =>
+    new Option(providerNames[name] ?? name, name)));
+  const dates = distinct("date");
+  from.value = dates[0] ?? "";
+  to.value = dates.at(-1) ?? "";
+
+  function update() {
+    const filters = { currency: currency.value, provider: provider.value, from: from.value, to: to.value, group: group.value };
+    trend.replaceChildren();
+    get("spend-rows").replaceChildren();
+    table.hidden = true;
+    exportButton.disabled = true;
+    if (filters.from && filters.to && filters.from > filters.to) {
+      summary.textContent = "The start date must be on or before the end date.";
+      return;
+    }
+    const { total, daily, rows } = summarizeSpend(report.charges, report.usage, filters);
+    if (!total.count) {
+      summary.textContent = "No billing charges match these filters.";
+      return;
+    }
+    const format = (amount) => money(amount, filters.currency);
+    summary.textContent = format(total.billed) + " billed · " + format(total.allocated) +
+      " allocated · " + format(total.unallocated) + " unallocated · " + total.count + " charges";
+    const peak = daily.reduce((max, [, amount]) => Math.max(max, Math.abs(amount)), 0);
+    for (const [day, amount] of daily) {
+      const row = element("div", "", "trend-row");
+      const track = element("div", "", "trend-track");
+      track.setAttribute("aria-hidden", "true");
+      const bar = element("div", "", amount < 0 ? "trend-credit" : "trend-cost");
+      bar.style.width = peak ? (Math.abs(amount) / peak * 100) + "%" : "0%";
+      track.append(bar);
+      row.append(element("time", day), track, element("span", format(amount)));
+      trend.append(row);
+    }
+    const dimension = group.selectedOptions[0].textContent;
+    get("spend-dimension").textContent = dimension;
+    for (const item of rows) {
+      const row = element("tr", "");
+      const heading = element("th", item.label);
+      heading.scope = "row";
+      row.append(heading, ...["billed", "allocated", "unallocated"].map((field) => element("td", format(item[field]))));
+      get("spend-rows").append(row);
+    }
+    table.hidden = false;
+    exportButton.disabled = false;
+    exportButton.onclick = () => {
+      function quote(value) {
+        const text = String(value);
+        const safe = typeof value === "string" && /^[\s]*[=+@-]/.test(text) ? "'" + text : text;
+        return '"' + safe.replaceAll('"', '""') + '"';
+      }
+      const records = [
+        ["dimension", "group", "currency", "from", "through", "provider_filter", "billed_micros", "allocated_micros", "unallocated_micros"],
+        ...rows.map((row) => [dimension, row.label, filters.currency, filters.from, filters.to, filters.provider,
+          row.billed, row.allocated, row.unallocated]),
+      ];
+      const url = URL.createObjectURL(new Blob([records.map((row) => row.map(quote).join(",")).join("\r\n")], { type: "text/csv" }));
+      const link = element("a", "");
+      link.href = url;
+      link.download = "compass-spend.csv";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+  }
+  for (const control of [currency, provider, from, to, group]) control.onchange = update;
+  update();
+}
+
+const connectionForm = get("connections-form");
+const connectionOptions = get("connection-options");
+const connectionStatus = get("connection-status");
+const connectionButton = connectionForm.querySelector("button");
+const yesterday = new Date(Date.now() - 86400000);
+get("connection-to").value = yesterday.toISOString().slice(0, 10);
+get("connection-from").value = new Date(yesterday.getTime() - 6 * 86400000).toISOString().slice(0, 10);
+
+function loadConnections() {
+  return fetch("/api/connections")
+    .then((response) => {
+      if (!response.ok) throw new Error("Connection status is unavailable.");
+      return response.json();
+    })
+    .then(({ enabled, key_setup, providers }) => {
+      get("connection-setup").hidden = !key_setup;
+      const checked = new Set([...connectionOptions.querySelectorAll("input:checked")].map((input) => input.value));
+      connectionOptions.replaceChildren(element("legend", "Providers"));
+      for (const source of providers) {
+        const label = element("label", "");
+        const input = element("input", "");
+        input.type = "checkbox";
+        input.value = source.id;
+        input.checked = checked.has(source.id);
+        input.disabled = !enabled || !source.configured;
+        label.append(input, document.createTextNode(source.name +
+          (source.configured ? " · configured" : " · set " + source.setting)));
+        connectionOptions.append(label);
+      }
+      connectionButton.disabled = !enabled || !providers.some((source) => source.configured);
+      connectionStatus.textContent = enabled
+        ? "Choose configured providers and a range of up to 31 days."
+        : "Start the server with --enable-connections to sync provider billing.";
+    })
+    .catch((error) => { connectionStatus.textContent = error.message; });
+
+}
+loadConnections();
+
+connectionForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const providers = [...connectionOptions.querySelectorAll("input:checked")].map((input) => input.value);
+  if (!providers.length) {
+    connectionStatus.textContent = "Select at least one configured provider.";
+    return;
+  }
+  connectionButton.disabled = true;
+  connectionStatus.textContent = "Fetching provider billing…";
+  try {
+    const response = await fetch("/api/connections/sync", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ providers, from: get("connection-from").value, through: get("connection-to").value }),
+    });
+    const report = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(report.error || "Billing sync failed (HTTP " + response.status + ").");
+    render(report);
+    if (reportDownload) URL.revokeObjectURL(reportDownload);
+    reportDownload = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
+    get("export").href = reportDownload;
+    get("report").hidden = false;
+    get("status").hidden = true;
+    connectionStatus.textContent = "Loaded " + report.charges.length + " billing groups. Open Spend Explorer to review.";
+  } catch (error) {
+    connectionStatus.textContent = error.message;
+  } finally {
+    connectionButton.disabled = false;
+  }
+});
+
+
+const providerSetup = {
+  openai: {
+    url: "https://platform.openai.com/settings/organization/admin-keys",
+    steps: ["Sign in as an OpenAI organization owner.", "Open the organization’s Admin keys page and create an admin API key.",
+      "Use a key authorized to read organization costs. Paste it below to check access."],
+  },
+  anthropic: {
+    url: "https://console.anthropic.com/settings/admin-keys",
+    steps: ["Sign in with an Anthropic organization admin account.", "Create an admin API key in organization settings.",
+      "Paste it below to check access to the organization cost report."],
+  },
+  cursor: {
+    url: "https://cursor.com/dashboard",
+    steps: ["Sign in as a Cursor team admin.", "Create a team Admin API key in the dashboard.",
+      "Paste it below to check access to chargeable usage events."],
+  },
+};
+const setupProvider = get("setup-provider");
+const keyForm = get("connection-key-form");
+const keyInput = get("connection-key");
+const setupStatus = get("setup-status");
+
+function showSetup() {
+  const setup = providerSetup[setupProvider.value];
+  get("setup-console").href = setup.url;
+  get("setup-steps").replaceChildren(...setup.steps.map((step) => element("li", step)));
+  keyInput.value = "";
+  setupStatus.textContent = "";
+}
+setupProvider.onchange = showSetup;
+showSetup();
+
+keyForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = keyForm.querySelector("button");
+  button.disabled = true;
+  setupProvider.disabled = true;
+  setupStatus.textContent = "Checking billing access…";
+  try {
+    const body = JSON.stringify({ provider: setupProvider.value, key: keyInput.value.trim() });
+    keyInput.value = "";
+    const response = await fetch("/api/connections/key", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body,
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "Key validation failed (HTTP " + response.status + ").");
+    await loadConnections();
+    const checkbox = [...connectionOptions.querySelectorAll("input")].find((input) => input.value === setupProvider.value);
+    if (checkbox) checkbox.checked = true;
+    setupStatus.textContent = "Billing access validated. Choose a date range and sync.";
+  } catch (error) {
+    setupStatus.textContent = error.message;
+  } finally {
+    button.disabled = false;
+    setupProvider.disabled = false;
+  }
+});
+
+const optimizerForm = get("optimizer-form");
+optimizerForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const status = get("optimizer-status");
+  const results = get("optimizer-results");
+  const button = optimizerForm.querySelector("button");
+  button.disabled = true;
+  results.replaceChildren();
+  status.textContent = "Comparing evaluation results…";
+  try {
+    const file = get("optimizer-file").files[0];
+    if (file && file.size > 2 * 1024 * 1024) throw new Error("Choose an evaluation file under 2 MiB.");
+    const input = file
+      ? JSON.parse(await file.text())
+      : await fetch("/sample-evaluation.json").then((response) => response.json());
+    const body = JSON.stringify({
+      currency: input.currency,
+      runs: input.runs,
+      quality_floor: Number(get("optimizer-floor").value),
+    });
+    const response = await fetch("/api/optimizer", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Comparison failed.");
+    status.textContent = result.recommendation
+      ? "Recommended: " + result.recommendation + " at a " + result.quality_floor + "% quality floor."
+      : "No comparable variant meets the quality floor.";
+    const labels = { baseline: "Baseline", model: "Model swap", prompt: "Prompt and context",
+      tools: "Tool trimming", hybrid: "Hybrid agent" };
+    const eligibility = { eligible: "Meets floor", below_floor: "Below floor", different_cases: "Different case set" };
+    for (const row of result.variants) {
+      const lines = [labels[row.strategy], row.cases + " cases · " + row.mean_quality.toFixed(1) + "% mean quality",
+        "Total cost: " + money(row.cost_micros, result.currency)];
+      if (row.savings_micros !== null) lines.push("Savings against baseline: " + money(row.savings_micros, result.currency));
+      const card = details(row.variant, eligibility[row.status], lines);
+      card.open = row.variant === result.recommendation;
+      results.append(card);
+    }
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});

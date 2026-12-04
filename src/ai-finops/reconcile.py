@@ -63,7 +63,7 @@ def match_key(row):
     return tuple(row[field] for field in MATCH_FIELDS)
 
 
-def reconcile(usage_path, billing_path):
+def reconcile(usage_path, billing_path, usage_filter=None):
     usage_by_key = defaultdict(list)
     runs = {}
     summaries = {}
@@ -71,6 +71,8 @@ def reconcile(usage_path, billing_path):
     charges = []
 
     for event in read_rows(usage_path, MATCH_FIELDS + USAGE_FIELDS, "event_id"):
+        if usage_filter is not None and not usage_filter(event):
+            continue
         identity = tuple(event[field] for field in ("team", "workflow", "outcome", "currency"))
         if event["outcome"] not in {"success", "failure"} or runs.setdefault(event["run_id"], identity) != identity:
             source = event["source"]

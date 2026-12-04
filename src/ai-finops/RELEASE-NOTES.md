@@ -82,3 +82,35 @@ The console now uses Saxon navy and orange and groups its navigation into
 Build, Run, Observe, and Admin. Register agents and tool metadata, configure
 allowlists, simulate policy decisions, and inspect imported usage events.
 Registry changes are browser-local.
+
+### Save a local report
+
+The local console can keep the last explicitly saved import across refreshes
+and restarts. Enable it with `--report-store` and select the save option when
+importing. Existing temporary imports remain available.
+
+### Spend explorer
+
+Filter organization spend by currency, provider, and date. View daily billed
+spend, break it down by account, SKU, or owning team, and export the filtered
+breakdown to CSV. The explorer uses reconciliation data already loaded in
+the console.
+
+### Billing connections
+
+Sync OpenAI, Anthropic, and Cursor costs through provider APIs. Pull daily
+FOCUS billing exports directly from Azure Blob Storage, Amazon S3, and Google
+Cloud Storage. Connections use server-side credentials and load a separate
+report into Spend Explorer.
+
+### Guided provider setup
+
+The local Connections screen guides users through creating and validating
+OpenAI, Anthropic, and Cursor billing keys. Validated session keys stay in
+server memory until shutdown.
+
+### Optimization comparisons
+
+Compare measured model, prompt and context, tool, and hybrid agent variants.
+The Optimizer checks case coverage and recommends the lowest-cost comparable
+variant that meets the quality floor.
