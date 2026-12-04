@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f8fb"><title>Relayplane | AI control plane</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body><div class="shell">
+<aside class="sidebar"><a class="brand" href="#overview"><span class="brand-icon">◈</span> Relayplane</a>
+<div class="workspace"><span class="workspace-icon">R</span><div><strong>Relayplane workspace</strong><small>Personal workspace</small></div></div>
+<nav aria-label="Workspace"><small class="nav-label">WORKSPACE</small><a href="#overview" data-nav="overview"><span>⌘</span> Overview</a><a href="#providers" data-nav="providers"><span>◇</span> Providers</a><a href="#playground" data-nav="playground"><span>▷</span> Playground</a><a href="#activity" data-nav="activity"><span>≋</span> Activity</a></nav>
+<div class="sidebar-bottom"><a href="#guide" data-nav="guide"><span>◫</span> Connection guide</a><div class="profile"><span>RP</span><div><strong>Local operator</strong><small>Workspace admin</small></div></div></div></aside>
+<div class="body"><header class="top"><div><span class="crumb">Workspace</span><span class="slash">/</span><strong id="breadcrumb">Overview</strong></div><span class="environment"><i></i> Sandbox</span></header>
+<main id="main"></main></div></div>
+<dialog id="connection"><form id="connect-form"><div class="dialog-head"><div id="dialog-logo"></div><button class="close" type="button" aria-label="Close">×</button></div><h2 id="dialog-title"></h2><p id="dialog-copy"></p><div id="fields"></div><p class="form-note" id="connect-note"></p><p class="error" id="connect-error" role="alert"></p><div class="dialog-actions"><button class="button" type="button" id="disconnect" hidden>Disconnect</button><button class="button primary" type="submit">Test &amp; connect</button></div></form></dialog>
+</body></html>
